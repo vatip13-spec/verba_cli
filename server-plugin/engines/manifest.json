@@ -2,12 +2,12 @@
   "protocol": 1,
   "engines": {
     "verba": {
-      "hash": "a6938841d111e500f5221ea366cfc1423066c9838f6aa0e09286b4bf8297ea5c",
-      "version": "0.6.143-cli.1"
+      "hash": "d263dd73b847434dffdf02f2969ee0f98e3bd967af2ad3451c332027a7e82f20",
+      "version": "0.6.148-cli.1"
     },
     "verba-deep": {
-      "hash": "9721f2f41b85bbb4c1e029bb1c0f875fe36747ae5e654f2b43f41ff3e4553866",
-      "version": "0.6.113"
+      "hash": "5335581ed461e998afd092df070a458013710b858a6156f8e70a301356de5f6b",
+      "version": "0.6.115"
     }
   }
 }

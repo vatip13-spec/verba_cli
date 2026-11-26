@@ -1,0 +1,23 @@
+{
+  "version": "0.6.148-cli.1",
+  "date": "2026-11-26",
+  "upstream_commit": "5d0e255b2d5208687542e2ecf41f1f702229f3b0",
+  "cli_tests": {
+    "passed": 9,
+    "failed": 0,
+    "transport": "mock executable; no authenticated provider calls"
+  },
+  "related_existing_tests": {
+    "passed": 64,
+    "failed": 0
+  },
+  "full_existing_suite": {
+    "tests": 1019,
+    "passed": 980,
+    "failed": 39,
+    "upstream_failed": 39,
+    "identical_failure_names": true,
+    "new_failures": 0
+  },
+  "live_SillyTavern_tested": false
+}

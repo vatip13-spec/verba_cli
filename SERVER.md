@@ -94,7 +94,7 @@
 Verba Server는 SillyTavern 구조상 `SillyTavern/plugins/verba-server` 폴더에 있어야 하지만, 이제 그 폴더 자체가 Git 저장소입니다. 최초 한 번만 아래 설치 스크립트를 실행하세요.
 
 ```bash
-bash "$HOME/SillyTavern/data/default-user/extensions/verba_cli/install-server.sh" "$HOME/SillyTavern"
+bash "$HOME/SillyTavern/data/default-user/extensions/verba/install-server.sh" "$HOME/SillyTavern"
 ```
 
 기존의 복사 설치 폴더는 삭제하지 않고 `SillyTavern/.verba-server-backups`로 이동합니다. 이후에는 SillyTavern 시작 시 자동 업데이트되며, 수동으로는 SillyTavern 루트에서 `node plugins.js update`를 실행하면 됩니다. 서버 번역 설정이 OFF이면 플러그인이 설치되어 있어도 신규 서버 번역 작업을 만들지 않습니다.
@@ -161,7 +161,7 @@ Silly Relay를 함께 켜서 사용한다면 메인의 서버 1.0.6 이상이 �
 2. 터먹스에서 해당 확장 폴더의 `install-server.sh`를 실행합니다. 예:
 
    ```bash
-   cd ~/SillyTavern/data/default-user/extensions/verba_cli
+   cd ~/SillyTavern/data/default-user/extensions/verba
    bash install-server.sh ~/SillyTavern
    ```
 
@@ -253,3 +253,11 @@ Update the web extension on `codex/server-translation-experimental` and reload S
 ### 0.1.78 메모리 정리
 
 베르바·긴르바 공용 서버는 완료된 Relay 관찰 응답의 불필요한 원본 버퍼 참조를 해제합니다. 24시간 보관이 끝난 작업은 새 요청이 없어도 1분 간격으로 정리합니다. 보관 중인 원문·결과·이벤트·응답이 합계 64 MiB 이상이면 새 작업을 거절해 추가 적재를 막으며, 아직 읽지 않은 결과를 이 제한 때문에 삭제하지 않습니다. 이는 프로세스 전체 RAM 한도가 아니며 실행 중 AI 요청의 작업 메모리는 별도입니다. 기존 작업 개수·보관 기간 정책과 재접속 복구는 유지합니다. 서버 플러그인 업데이트 후 SillyTavern 서버를 재시작하세요.
+
+### 0.1.79 번역 시간 제한 제거
+
+베르바 0.6.144·긴르바 0.6.114와 함께 사용합니다. 서버 엔진의 개별 요청·후검수·지연 경주 제한과 서버 답변 생성의 20분 강제 종료를 제거했습니다. 웹 확장의 서버 통신도 경과 시간만으로 중단하지 않습니다. 이전에 저장된 시간 제한값은 무시하며, 직접 취소·실제 오류 처리·재시도 횟수·지연 경주의 호출 간격은 유지합니다. 서버 플러그인 업데이트 후 SillyTavern을 재시작하세요.
+
+### 0.1.80 번역 최대 출력 토큰
+
+베르바 0.6.145·긴르바 0.6.115의 최대 출력 토큰 설정을 서버 요청에도 적용합니다. 프로필 준비 시 고정 15,000 대신 확장에 저장된 값을 사용하고, 실제 번역 요청에서도 해당 출력 한도를 반영합니다. 기본값은 15,000이며 1차·2차 번역에 각각 적용됩니다. 확장과 서버 플러그인을 함께 업데이트하고 SillyTavern을 재시작하세요.
