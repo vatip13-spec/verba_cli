@@ -1,9 +1,12 @@
 {
   "name": "verba-server-repository",
-  "version": "0.1.82-cli.1",
+  "version": "0.1.82-cli.3",
   "private": true,
   "main": "server-plugin/index.cjs",
   "engines": {
     "node": ">=20"
+  },
+  "scripts": {
+    "check:bundle": "node tools/check-shared-server.cjs"
   }
 }

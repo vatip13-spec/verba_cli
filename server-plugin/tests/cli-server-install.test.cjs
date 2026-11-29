@@ -41,6 +41,8 @@ test('default offline install uses exact bundled CLI server, preserves backups a
     assert.equal(fs.existsSync(path.join(dest, '.git')), false);
     assert.deepEqual(fs.readFileSync(path.join(dest, 'codex-cli.cjs')), fs.readFileSync(path.join(source, 'server-plugin/codex-cli.cjs')));
     assert.deepEqual(fs.readFileSync(path.join(dest, 'engines/manifest.json')), fs.readFileSync(path.join(source, 'server-plugin/engines/manifest.json')));
+    assert.deepEqual(fs.readFileSync(path.join(dest, 'NOTICE')), fs.readFileSync(path.join(source, 'server-plugin/NOTICE')));
+    assert.deepEqual(fs.readFileSync(path.join(dest, 'LICENSE')), fs.readFileSync(path.join(source, 'server-plugin/LICENSE')));
     assert.equal(JSON.parse(fs.readFileSync(path.join(dest, 'package.json'))).main, 'index.cjs');
     const backups = fs.readdirSync(path.join(st, '.verba-server-backups'));
     assert.equal(backups.length, 1);

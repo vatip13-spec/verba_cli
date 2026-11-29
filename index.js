@@ -82,7 +82,7 @@ import {
 } from './core.js';
 
 const EXTENSION_KEY = 'verba';
-const EXTENSION_VERSION = '0.6.148-cli.2';
+const EXTENSION_VERSION = '0.6.148-cli.3';
 // Browser and server must use the same isolated translation prompt pipeline.
 const SERVER_ENGINE_VERSION = '0.6.148-cli.2';
 const DEVELOPER_ACCESS_CODE = '130918';

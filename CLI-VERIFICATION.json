@@ -1,32 +1,17 @@
 {
-  "version": "0.6.148-cli.2",
-  "server_version": "0.1.82-cli.1",
-  "date": "2026-11-29",
-  "base_commit": "741e70907525f842d29ffbf9992e79bb058b33e0",
-  "transport_fix_source": "foreverharibo-boop/verba@54cd57d0013c4d37af4d59bf5a428a0782039eab",
+  "version": "0.6.148-cli.3",
+  "server_version": "0.1.82-cli.3",
   "focused_tests": {
-    "tests": 47,
-    "passed": 47,
+    "tests": 51,
+    "passed": 51,
     "failed": 0
   },
-  "baseline_full_suite": {
-    "tests": 1028,
-    "pass": 989,
-    "fail": 39,
-    "cancelled": 0,
-    "skipped": 0
-  },
-  "release_full_suite": {
-    "tests": 1062,
-    "pass": 1023,
-    "fail": 39,
-    "cancelled": 0,
-    "skipped": 0
-  },
-  "identical_existing_failures": true,
-  "new_failure_names": [],
-  "verba_core_and_engine_byte_unchanged": true,
+  "server_directory_identical_to_peer": true,
+  "shared_server_files": 60,
+  "installer_identical_to_peer": true,
+  "core_and_engine_unchanged": true,
+  "full_suite_rerun_for_this_metadata_bundle": false,
   "live_authenticated_model_tested": false,
-  "cli_transport_test": "mock executable; production client, router, engine and installer exercised",
-  "relay_recovery_requires_status_interface": "verba.relay-status.v1"
+  "shared_server_release": "2026-11-29-cli.3",
+  "extensions_distributed_independently": true
 }

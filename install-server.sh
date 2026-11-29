@@ -84,7 +84,7 @@ if [ "$INSTALL_MODE" = bundled ]; then
   mkdir -p "$TEMP"
   cp -R "$SOURCE_DIR/server-plugin/." "$TEMP/"
   for notice in LICENSE NOTICE; do
-    if [ -f "$SOURCE_DIR/$notice" ]; then cp "$SOURCE_DIR/$notice" "$TEMP/$notice"; fi
+    if [ -f "$SOURCE_DIR/$notice" ] && [ ! -f "$TEMP/$notice" ]; then cp "$SOURCE_DIR/$notice" "$TEMP/$notice"; fi
   done
   node - "$TEMP" <<'NODE'
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
