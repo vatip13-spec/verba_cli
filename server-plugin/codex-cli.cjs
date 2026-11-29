@@ -27,9 +27,9 @@ function executable() {
 
 function processError(error) {
     if (error?.name === 'AbortError' || error?.status) return error;
-    if (error?.code === 'ENOENT') return failure(503, '실리태번 서버에서 Codex CLI를 찾을 수 없습니다.');
+    if (error?.code === 'ENOENT') return Object.assign(failure(503, '실리태번 서버에서 Codex CLI를 찾을 수 없습니다.'), { code: 'VERBA_CODEX_NOT_FOUND' });
     if (error?.killed) return failure(504, 'Codex CLI 응답 대기 시간을 초과했습니다.');
-    return failure(502, 'Codex CLI 요청에 실패했습니다. 서버를 실행한 계정의 Codex 로그인과 모델을 확인해 주세요.');
+    return Object.assign(failure(502, 'Codex CLI 요청에 실패했습니다. 서버를 실행한 계정의 Codex 로그인과 모델을 확인해 주세요.'), { code: 'VERBA_CODEX_REQUEST_FAILED' });
 }
 
 async function withTempDirectory(operation) {
@@ -70,7 +70,7 @@ async function translateCodex(prompt, config = {}, { signal } = {}) {
             child.stdin.on('error', () => {}); // execFile reports the process error.
             child.stdin.end(prompt, 'utf8');
         });
-        if (!content.trim()) throw failure(502, 'Codex CLI가 빈 응답을 반환했습니다.');
+        if (!content.trim()) throw Object.assign(failure(502, 'Codex CLI가 빈 응답을 반환했습니다.'), { code: 'VERBA_CODEX_EMPTY_RESPONSE' });
         return { content };
     });
 }

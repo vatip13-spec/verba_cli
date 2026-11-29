@@ -33,8 +33,8 @@ test('browser CLI bypasses missing profiles and forwards selected configuration'
     assert.equal(calls, 1);
 });
 
-test('rebuilt engine uses CLI even with saved Google engine and no profile', async () => {
-    const { createEngine } = await import('../engines/verba.mjs');
+for (const variant of ['verba', 'verba-deep']) test(`${variant}: rebuilt engine uses CLI even with saved Google engine and no profile`, async () => {
+    const { createEngine } = await import(`../engines/${variant}.mjs`);
     let calls = 0;
     const engine = createEngine({ settings: { codexCliEnabled: true, translationEngine: 'google-free' }, profiles: {}, context: {} },
         async (_id, messages, _tokens, options) => {
@@ -111,11 +111,11 @@ if (args.includes('app-server')) {
     }
 });
 
-for (const enabled of [true, false]) test(`server job routes CLI=${enabled} without changing profile transport`, async () => {
+for (const variant of ['verba', 'verba-deep']) for (const enabled of [true, false]) test(`${variant}: server job routes CLI=${enabled} without changing profile transport`, async () => {
     let cliCalls = 0, profileCalls = 0;
     const controllerSignals = [];
     const jobs = createJobs({
-        engines: { verba: { createEngine: (_snapshot, transport) => ({
+        engines: { [variant]: { createEngine: (_snapshot, transport) => ({
             request: (prompt, options) => transport('A', [{ role: 'user', content: prompt }], 32000, options),
         }) } },
         codexRequest: async (prompt, config, options) => {
@@ -131,11 +131,35 @@ for (const enabled of [true, false]) test(`server job routes CLI=${enabled} with
         },
     });
     const job = jobs.start('owner', { id: 'a'.repeat(32), kind: 'request', source: 'Translate this',
-        snapshot: { variant: 'verba', settings: { codexCliEnabled: enabled, codexCliModel: 'gpt-test', codexCliReasoning: 'high' }, profiles: {} },
+        snapshot: { variant, settings: { codexCliEnabled: enabled, codexCliModel: 'gpt-test', codexCliReasoning: 'high' }, profiles: {} },
     }, {});
     await job.done;
     assert.equal(job.state, 'completed');
     assert.equal(cliCalls, enabled ? 1 : 0);
     assert.equal(profileCalls, enabled ? 0 : 1);
     if (enabled) assert.equal(controllerSignals[0], job.controller.signal);
+});
+
+test('shared server runs both released CLI engines with independent model settings', async () => {
+    const variants = ['verba', 'verba-deep'];
+    const engines = {};
+    for (const variant of variants) engines[variant] = await import(`../engines/${variant}.mjs`);
+    const { engines: versions } = require('../engines/manifest.json');
+    const observed = [];
+    const jobs = createJobs({ engines, versions,
+        async codexRequest(prompt, config) {
+            observed.push([prompt, config.model, config.reasoning]);
+            return { content: `translated:${prompt}` };
+        },
+        profileRequest() { throw Error('CLI jobs must not capture or call a profile'); },
+    });
+    const active = variants.map((variant, index) => jobs.start('owner', {
+        id: String(index + 1).repeat(32), kind: 'request', source: variant,
+        snapshot: { variant, version: versions[variant].version,
+            settings: { codexCliEnabled: true, codexCliModel: `gpt-test-${index}`, codexCliReasoning: index ? 'high' : 'low' }, profiles: {}, context: {} },
+    }, {}));
+    await Promise.all(active.map(job => job.done));
+    assert.deepEqual(active.map(job => job.state), ['completed', 'completed']);
+    assert.deepEqual(active.map(job => job.result.content), variants.map(variant => `translated:${variant}`));
+    assert.deepEqual(observed.sort(), [['verba', 'gpt-test-0', 'low'], ['verba-deep', 'gpt-test-1', 'high']]);
 });

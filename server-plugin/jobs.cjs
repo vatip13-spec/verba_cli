@@ -5,6 +5,12 @@ const { excludeVerifiedSceneReports } = require('./scene-report-compat.cjs');
 const { selectNotification, routeGeneration } = require('./notification-routing.cjs');
 const ID = /^[a-f0-9]{32}$/;
 const MAX_SNAPSHOT = 4 * 1024 * 1024;
+// Public messages are fixed; never copy raw CLI stderr, prompts or credentials.
+const PUBLIC_CLI_ERRORS = Object.freeze({
+    VERBA_CODEX_NOT_FOUND: '실리태번 서버에서 Codex CLI를 찾을 수 없습니다. 설치와 실행 경로를 확인해 주세요.',
+    VERBA_CODEX_REQUEST_FAILED: 'Codex CLI 요청에 실패했습니다. 서버를 실행한 계정의 Codex 로그인과 선택한 모델을 확인해 주세요.',
+    VERBA_CODEX_EMPTY_RESPONSE: 'Codex CLI가 빈 번역 응답을 반환했습니다.',
+});
 // Approximate retained payload without stringifying every old result on admission.
 function retainedBytes(job) {
     let bytes=job.raw.length;const pending=[job.source,job.result,job.events],seen=new Set();
@@ -17,13 +23,29 @@ function retainedBytes(job) {
     return bytes;
 }
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-function createJobs({ engines, request, profileRequest, codexRequest, versions, now = Date.now, retention = 86400000, maxJobs = 32, maxActive = 4, prepareNotification = () => null, onLifecycle = () => {} }) {
+function createJobs({ engines, request, profileRequest, codexRequest, versions, now = Date.now, retention = 86400000, maxJobs = 32, maxActive = 4, prepareNotification = () => null, onLifecycle = () => {}, observedStatus = () => null, observationGrace = 120000 }) {
     const jobs = new Map();
+    const cancelled = new Map();
     const key = (owner,id) => JSON.stringify([owner,id]);
     function prune() {
         for(const [k,j] of jobs) if(j.finishedAt && now()-j.finishedAt>retention) jobs.delete(k);
+        for(const [k,at] of cancelled) if(now()-at>retention) cancelled.delete(k);
     }
-    const pruneTimer=setInterval(prune,60000);pruneTimer.unref?.();
+    function reconcileObserved() {
+        for(const job of jobs.values()) {
+            if(job.kind!=='observed-generation'||job.finishedAt||job.received||job.observationLost)continue;
+            let response;try{response=observedStatus(job.owner,job.id);}catch{continue;}
+            // Older Relay versions cannot prove whether a generation is running.
+            if(!response || response.state==='running')continue;
+            if(response.state==='completed'){observed(job.owner,job.id,response);continue;}
+            if(['failed','cancelled'].includes(response.state)){observed(job.owner,job.id,response);continue;}
+            if(response.state==='missing' && now()-job.createdAt<observationGrace)continue;
+            if(!['missing','delivered'].includes(response.state))continue;
+            job.observationLost=true;
+            job.rejectResponse?.(Object.assign(failure(409,'릴레이 답변 연결을 복구할 수 없습니다.'),{code:'VERBA_RELAY_OBSERVATION_LOST'}));
+        }
+    }
+    const pruneTimer=setInterval(()=>{prune();reconcileObserved();},15000);pruneTimer.unref?.();
     function lookup(owner,id) {
         if (!ID.test(String(id))) throw failure(400,'잘못된 작업 번호');
         prune(); const job=jobs.get(key(owner,id));
@@ -49,7 +71,7 @@ function createJobs({ engines, request, profileRequest, codexRequest, versions, 
         return { id:job.id,kind:job.kind,state:job.state,createdAt:job.createdAt,finishedAt:job.finishedAt,
             generationDone:job.generationDone,status:job.httpStatus,type:job.type,
             cursor:start,next,data:job.raw.subarray(start,next).toString('base64'),rawBytes:job.raw.length,
-            source:job.source,result:job.result,error:job.error,events:job.events,notificationTarget:job.notificationTarget };
+            source:job.source,result:job.result,error:job.error,errorCode:job.errorCode || null,events:job.events,notificationTarget:job.notificationTarget };
     }
     function start(owner,envelope,connection) {
         const { id, kind, snapshot, source, options = {}, generation }=envelope || {};
@@ -60,6 +82,7 @@ function createJobs({ engines, request, profileRequest, codexRequest, versions, 
         if(kind==='generation' && (!generation || typeof generation.payload!=='object')) throw failure(400,'생성 요청이 필요합니다.');
         if(!['generation','observed-generation'].includes(kind) && typeof source!=='string') throw failure(400,'원문이 필요합니다.');
         prune();
+        if(cancelled.has(key(owner,id))) throw failure(409,'이미 취소한 작업 번호입니다.');
         const hash=digest(envelope); const old=jobs.get(key(owner,id));
         if(old) { if(old.digest!==hash) throw failure(409,'같은 작업 번호에 다른 내용이 있습니다.'); return old; }
         for(const old of [...jobs.values()].filter(j=>j.owner===owner&&j.finishedAt).sort((a,b)=>a.finishedAt-b.finishedAt)) {
@@ -90,12 +113,13 @@ function createJobs({ engines, request, profileRequest, codexRequest, versions, 
         }
         if(kind==='observed-generation')job.response=new Promise((resolve,reject)=>{
             job.receive=resolve;
+            job.rejectResponse=reject;
             controller.signal.addEventListener('abort',()=>reject(new DOMException('취소','AbortError')),{once:true});
         });
         job.done=(async()=>{
             try {
                 const transport = (id, messages, maxTokens, requestOptions) => {
-                    if (snapshot.variant === 'verba' && snapshot.settings.codexCliEnabled === true) {
+                    if ((snapshot.variant === 'verba' || snapshot.variant === 'verba-deep') && snapshot.settings.codexCliEnabled === true) {
                         return codexRequest(messages[0]?.content, {
                             model: snapshot.settings.codexCliModel,
                             reasoning: snapshot.settings.codexCliReasoning,
@@ -142,9 +166,11 @@ function createJobs({ engines, request, profileRequest, codexRequest, versions, 
             } catch(error) {
                 job.state=controller.signal.aborted?'cancelled':'failed';
                 // Raw provider errors may echo secrets/prompts. Keep public errors structural.
-                job.error=controller.signal.aborted?'사용자가 작업을 중지했습니다.':`서버 작업 실패${error.status?' (HTTP '+error.status+')':''}. 진단 단계와 연결 프로필을 확인해 주세요.`;
+                const cliError=Object.hasOwn(PUBLIC_CLI_ERRORS,error.code)?PUBLIC_CLI_ERRORS[error.code]:null;
+                job.error=controller.signal.aborted?'사용자가 작업을 중지했습니다.':cliError||`서버 작업 실패${error.status?' (HTTP '+error.status+')':''}. 진단 단계와 연결 프로필을 확인해 주세요.`;
+                job.errorCode=error.code==='VERBA_RELAY_OBSERVATION_LOST'||Object.hasOwn(PUBLIC_CLI_ERRORS,error.code)?error.code:null;
                 report(job,{kind:'failure',code:String(error.code||error.name||'Error'),httpStatus:Number(error.status)||null});
-            } finally { job.finishedAt=now(); job.generationDone=true; delete job.response; delete job.receive; }
+            } finally { job.finishedAt=now(); job.generationDone=true; delete job.response; delete job.receive; delete job.rejectResponse; }
             lifecycle(job, job.result?.skipped ? 'skipped' : job.state);
             // Translation is committed to server memory before any notification.
             // Delivery failure must never fail/retry the translation or charge another AI call.
@@ -166,16 +192,24 @@ function createJobs({ engines, request, profileRequest, codexRequest, versions, 
         })();
         return job;
     }
-    function cancel(owner,id) { const j=lookup(owner,id); if(!j.finishedAt) j.controller.abort(); return j; }
+    function cancel(owner,id) {
+        if(!ID.test(String(id)))throw failure(400,'잘못된 작업 번호');
+        prune();const j=jobs.get(key(owner,id));
+        if(j){if(!j.finishedAt)j.controller.abort();return j;}
+        // A delayed POST must not launch billable work after its user cancelled.
+        if(!cancelled.has(key(owner,id)) && cancelled.size>=4096)throw failure(429,'취소 기록 한도에 도달했습니다.');
+        cancelled.set(key(owner,id),now());
+        return {id,kind:'output',state:'cancelled',createdAt:now(),finishedAt:now(),generationDone:true,raw:Buffer.alloc(0),events:[],error:'사용자가 작업을 중지했습니다.'};
+    }
     function remove(owner,id) {const j=lookup(owner,id);if(!j.finishedAt)throw failure(409,'진행 중인 작업은 먼저 중지해 주세요.');jobs.delete(key(owner,id));}
     function observed(owner,id,response) {
         let job;try{job=lookup(owner,id);}catch{return false;}
-        if(job.kind!=='observed-generation'||job.finishedAt||job.received)return false;
+        if(job.kind!=='observed-generation'||job.finishedAt||job.received||job.observationLost)return false;
         job.received=true;job.httpStatus=response.status;job.type=response.type;
         if(response.state!=='completed'){job.controller.abort();return true;}
         job.receive(response);return true;
     }
-    function stopAll(){clearInterval(pruneTimer);for(const j of jobs.values())if(!j.finishedAt)j.controller.abort();jobs.clear();}
-    return {start,lookup,status,cancel,remove,stopAll,observed};
+    function stopAll(){clearInterval(pruneTimer);for(const j of jobs.values())if(!j.finishedAt)j.controller.abort();jobs.clear();cancelled.clear();}
+    return {start,lookup,status,cancel,remove,stopAll,observed,reconcileObserved};
 }
 module.exports={createJobs};

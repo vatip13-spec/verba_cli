@@ -4,8 +4,12 @@ set -euo pipefail
 ST_ROOT="${1:-$HOME/SillyTavern}"
 PLUGINS_DIR="$ST_ROOT/plugins"
 DEST="$PLUGINS_DIR/verba-server"
-REPO_URL="${VERBA_SERVER_REPO_URL:-https://github.com/foreverharibo-boop/verba.git}"
+REPO_URL="${VERBA_SERVER_REPO_URL:-https://github.com/vatip13-spec/verba_cli.git}"
 REPO_BRANCH="${VERBA_SERVER_REPO_BRANCH:-main}"
+SOURCE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+INSTALL_MODE="${VERBA_SERVER_INSTALL_MODE:-bundled}"
+# An explicit repository keeps the original Git-install workflow available.
+if [ -n "${VERBA_SERVER_REPO_URL:-}" ] && [ -z "${VERBA_SERVER_INSTALL_MODE:-}" ]; then INSTALL_MODE=git; fi
 BACKUP_ROOT="$ST_ROOT/.verba-server-backups"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 TEMP="$PLUGINS_DIR/.verba-server-install-${STAMP}-$$"
@@ -15,7 +19,6 @@ if [ ! -d "$ST_ROOT" ] || [ ! -f "$ST_ROOT/server.js" ]; then
   echo "사용법: bash install-server.sh /실제/SillyTavern/경로" >&2
   exit 1
 fi
-command -v git >/dev/null 2>&1 || { echo "git이 필요합니다." >&2; exit 1; }
 command -v node >/dev/null 2>&1 || { echo "Node.js가 필요합니다." >&2; exit 1; }
 mkdir -p "$PLUGINS_DIR" "$BACKUP_ROOT"
 trap 'rm -rf "$TEMP"' EXIT
@@ -65,10 +68,53 @@ NODE
 accepted_remote() {
   local remote="$1"
   [ "$remote" = "$REPO_URL" ] \
-    || [ "$remote" = "https://github.com/foreverharibo-boop/verba.git" ] \
-    || [ "$remote" = "https://github.com/foreverharibo-boop/verba" ] \
-    || [ "$remote" = "git@github.com:foreverharibo-boop/verba.git" ]
+    || [ "$remote" = "https://github.com/vatip13-spec/verba_cli.git" ] \
+    || [ "$remote" = "https://github.com/vatip13-spec/verba_cli" ] \
+    || [ "$remote" = "git@github.com:vatip13-spec/verba_cli.git" ]
 }
+
+if [ "$INSTALL_MODE" = bundled ]; then
+  # Install exactly the server shipped with this extension, including offline ZIPs.
+  # A previous upstream Git checkout is moved out of the plugins directory, so
+  # startup auto-update cannot silently replace this CLI server with upstream.
+  if [ ! -f "$SOURCE_DIR/server-plugin/index.cjs" ]; then
+    echo "동봉 서버를 찾지 못했습니다. 확장 ZIP을 모두 압축 해제한 뒤 실행하세요." >&2
+    exit 1
+  fi
+  mkdir -p "$TEMP"
+  cp -R "$SOURCE_DIR/server-plugin/." "$TEMP/"
+  for notice in LICENSE NOTICE; do
+    if [ -f "$SOURCE_DIR/$notice" ]; then cp "$SOURCE_DIR/$notice" "$TEMP/$notice"; fi
+  done
+  node - "$TEMP" <<'NODE'
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const root=process.argv[2],pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));
+if(pkg.main!=='index.cjs'||!fs.readFileSync(path.join(root,'index.cjs'),'utf8').includes('mountCodexRoutes'))throw Error('CLI 서버 진입점 검증 실패');
+const manifest=JSON.parse(fs.readFileSync(path.join(root,'engines/manifest.json'),'utf8'));
+for(const [variant,engine] of Object.entries(manifest.engines)){
+  const bytes=fs.readFileSync(path.join(root,'engines',variant+'.mjs'));
+  if(crypto.createHash('sha256').update(bytes).digest('hex')!==engine.hash)throw Error('서버 번역 엔진 검증 실패: '+variant);
+}
+NODE
+  for candidate in "$PLUGINS_DIR"/*; do
+    [ -e "$candidate" ] || continue
+    [ "$candidate" = "$DEST" ] && continue
+    [ "$candidate" = "$TEMP" ] && continue
+    if is_verba_server_dir "$candidate"; then backup_dir "$candidate" "duplicate-$(basename "$candidate")"; fi
+  done
+  if [ -e "$DEST" ]; then backup_dir "$DEST" "legacy-verba-server"; fi
+  mv "$TEMP" "$DEST"
+  version="$(node -p "require(process.argv[1]).version" "$DEST/package.json")"
+  echo "Verba CLI Server $version 동봉 파일 설치 완료"
+  echo "서버 업데이트 시 새 ZIP의 설치 스크립트를 다시 실행하세요."
+  echo "SillyTavern 서버를 완전히 재시작해 주세요."
+  exit 0
+fi
+if [ "$INSTALL_MODE" != git ]; then
+  echo "VERBA_SERVER_INSTALL_MODE는 bundled 또는 git이어야 합니다." >&2
+  exit 1
+fi
+command -v git >/dev/null 2>&1 || { echo "git이 필요합니다." >&2; exit 1; }
 
 updated=false
 if [ -e "$DEST" ] \

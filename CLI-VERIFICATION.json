@@ -1,23 +1,32 @@
 {
-  "version": "0.6.148-cli.1",
-  "date": "2026-11-26",
-  "upstream_commit": "5d0e255b2d5208687542e2ecf41f1f702229f3b0",
-  "cli_tests": {
-    "passed": 9,
-    "failed": 0,
-    "transport": "mock executable; no authenticated provider calls"
-  },
-  "related_existing_tests": {
-    "passed": 64,
+  "version": "0.6.148-cli.2",
+  "server_version": "0.1.82-cli.1",
+  "date": "2026-11-29",
+  "base_commit": "741e70907525f842d29ffbf9992e79bb058b33e0",
+  "transport_fix_source": "foreverharibo-boop/verba@54cd57d0013c4d37af4d59bf5a428a0782039eab",
+  "focused_tests": {
+    "tests": 47,
+    "passed": 47,
     "failed": 0
   },
-  "full_existing_suite": {
-    "tests": 1019,
-    "passed": 980,
-    "failed": 39,
-    "upstream_failed": 39,
-    "identical_failure_names": true,
-    "new_failures": 0
+  "baseline_full_suite": {
+    "tests": 1028,
+    "pass": 989,
+    "fail": 39,
+    "cancelled": 0,
+    "skipped": 0
   },
-  "live_SillyTavern_tested": false
+  "release_full_suite": {
+    "tests": 1062,
+    "pass": 1023,
+    "fail": 39,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "identical_existing_failures": true,
+  "new_failure_names": [],
+  "verba_core_and_engine_byte_unchanged": true,
+  "live_authenticated_model_tested": false,
+  "cli_transport_test": "mock executable; production client, router, engine and installer exercised",
+  "relay_recovery_requires_status_interface": "verba.relay-status.v1"
 }
