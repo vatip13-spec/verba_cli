@@ -24,6 +24,11 @@ for (const code of ['VERBA_CODEX_NOT_FOUND', 'VERBA_CODEX_REQUEST_FAILED', 'VERB
             await job.done;
             const state = jobs.status(job);
             assert.equal(state.state, 'failed'); assert.equal(state.errorCode, code);
+            assert.equal(state.diagnostics.failure.code, code);
+            assert.equal(state.diagnostics.failure.category, 'codex-cli');
+            const failed = state.diagnostics.timeline.find(row => row.event === 'profile-request-failed');
+            assert.equal(failed.profileSlot, 'CLI');
+            assert.equal(failed.error.code, code);
             assert.match(state.error, /Codex CLI/); assert.doesNotMatch(JSON.stringify(state), /PRIVATE_PROMPT_AND_PROCESS_DETAILS/);
         } finally { jobs.stopAll(); }
     });

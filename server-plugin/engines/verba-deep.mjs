@@ -1,4 +1,4 @@
-// deep-upstream/speaker-attribution-guards.js
+// deep-current/speaker-attribution-guards.js
 var speechVerb = "(?:said|says|say|saying|asked|asks|replied|replies|answered|answers|called|calls|shouted|shouts|whispered|whispers|muttered|mutters|added|adds|continued|continues|snapped|snaps|growled|growls|told|tells)";
 var knownActorMarker = "@@VERBA_SCOPE_KNOWN@@";
 var namedActor = "(?:@@VERBA_SCOPE_KNOWN@@|@@VERBA_(?:DEEP_)?NAME_\\d{4}@@|\\p{Lu}[\\p{L}\u2019'-]*(?:\\s+\\p{Lu}[\\p{L}\u2019'-]*){0,3})";
@@ -47,7 +47,7 @@ function hasUncertainPostQuoteTag(dialogue, text, aliases) {
   return hasUnrecognizedSpeechActor(firstSentence, aliases, true) || introducesIndirectSpeech(firstSentence) || /^(?:he|she|they)\s+(?:remembered|recalled|imagined)\b/iu.test(firstSentence);
 }
 
-// deep-upstream/user-character-register.js
+// deep-current/user-character-register.js
 function userToTargetRegister(settings = {}) {
   return settings.developerRelationshipExperimentEnabled === true && ["banmal", "jondaetmal"].includes(settings.developerUserToTargetRegister) ? settings.developerUserToTargetRegister : "unset";
 }
@@ -72,7 +72,7 @@ Apply only to direct dialogue already present in the translation target, with US
   return rules.join("\n\n");
 }
 
-// deep-upstream/translation-composer.js
+// deep-current/translation-composer.js
 var COMPOSITION = /* @__PURE__ */ Symbol("translation composition");
 var GENERAL_KEYS = /* @__PURE__ */ new Set(["output", "input", "selection", "mad", "hongjin"]);
 var INTERNAL_SENTENCE = /@@VERBA|\b(?:JSON|NAME LOCK|TARGET CHARACTER|TARGET-CHARACTER|TARGET ADDRESSEE GENDER|USER\/NPC|CURRENT USER|PRIMARY CAST REFERENCES|K→E input|segment id|editable id|between ids|protected (?:layout|structure|tokens)|required output format|identity spelling context|inert data)\b|Ignore every saved\/custom base instruction|This is the only E→K writing engine|Never apply this block to|Translation direction is always|User prompts may affect|LEFT CONTEXT|RIGHT CONTEXT|EXISTING KOREAN CONTEXT|Return exactly three distinct|Return a new Korean replacement for only|Preserve (?:Markdown|macros)|tags, attributes, code|Metadata keeps its existing number\/layout rules|^Handle /iu;
@@ -133,7 +133,7 @@ ${custom}
 The current engine context, active setting scopes, protected structure and response contract supplied by this request remain authoritative; this block replaces translation prose only. A CUSTOM MAD or CUSTOM HONGJIN block is the active writing instruction for that enabled taste, not an excluded ordinary base prompt. CUSTOM HONGJIN applies only to confirmed TARGET dialogue; CUSTOM MAD follows the enabled MAD scope. Apply it only within the enabled taste and speaker scope.` : "", parts.internal].filter(Boolean).join("\n");
 }
 
-// deep-upstream/translation-context.js
+// deep-current/translation-context.js
 var TRANSLATION_REFERENCE_LIMIT = 2e3;
 var CONTEXT_INTERPRETATION_RULES = `CONTEXT AND MEANING: Before translating, resolve speakers, actors, targets, referents, affiliations and relationships from the current source and supplied reference facts. Choose meanings of ambiguous words, titles, forms of address and idioms from the whole passage and established roles, never from a nearby word or location alone. A change of setting does not change a person's established role; the same word may need different translations for different referents or functions. Preserve who does what to whom, possession, modifiers, cause/effect and each speaker's or thinker\u2019s viewpoint when restructuring Korean or omitting subjects. Render idioms and metaphors by contextual meaning in natural Korean while retaining intended imagery, humor and character voice. Do not invent facts or resolve genuine uncertainty without evidence. Explicit facts and changes in the current source take precedence over background notes. Fluent wording with incorrect roles, relationships, actors or targets is a mistranslation and must be corrected before output.`;
 function normalizeTranslationReference(value) {
@@ -153,7 +153,7 @@ END CHARACTER TRANSLATION REFERENCE` : ""
   ].filter(Boolean).join("\n\n");
 }
 
-// deep-upstream/deepseek-korean.js
+// deep-current/deepseek-korean.js
 function deepseekKoreanEnabled(settings = {}) {
   return settings.developerDeepseekKoreanEnabled === true;
 }
@@ -481,7 +481,7 @@ Rebuild word order, grammatical subjects, modifier attachment, collocations, idi
 Preserve the scene's participants, actions, targets, concrete images, quantities and units, negation, conditions, chronology, uncertainty, and degree of emotion or force. These constraints protect events and meaning, NOT English syntax or word-for-word correspondence. Never invent motives or actions to make a sentence flow. Respect active character-specific register and style only within their authorized speaker scopes.
 For bilingual units, rewrite only Korean prose and preserve the original-language half exactly once with its existing format unless the bilingual check separately authorizes format repair. Preserve every supplied id, lock, protected token, tag, macro, executable element and line boundary. Never move content between units. Use adjacent SOURCE_CONTEXT only to interpret the current unit. After revising, read the Korean on its own for naturalness, then compare it against SOURCE again to verify that no meaning was omitted, added or altered. Return corrected units in the unified review JSON schema; no explanations or review notes.`;
 
-// deep-upstream/bilingual-intent.js
+// deep-current/bilingual-intent.js
 var positiveCommands = [
   /(?:한\s*영|영\s*한)\s*병기(?:\s*(?:해|하라|해주세요|해줘|로\s*(?:출력|표기|번역)|적용|필수|요청|해야|하되))?/iu,
   /(?:원문|영어|영문)(?:\s*대사)?\s*[(/+·및과와]\s*(?:한국어|한글|번역)/iu,
@@ -667,7 +667,7 @@ async function resolveBilingualIntent(prompt, askOnce, signal = null) {
   return await awaitShared(job, signal);
 }
 
-// deep-upstream/output-format.js
+// deep-current/output-format.js
 function activeCustomOutput(settings = {}) {
   const exclusive = settings.developerMode === true && (["all", "dialogueInner"].includes(settings.chuseokGalbwaeScope) || settings.chuseokGalbwaeEnabled === true && settings.chuseokGalbwaeScope !== "off");
   return exclusive ? "" : customTranslationInstruction(settings, "output") || "";
@@ -802,7 +802,7 @@ function outputFormatReviewContext(settings = {}) {
   return OUTPUT_FORMAT_POLICY + "\nFORMAT REFERENCE (retain requested source copies; do not expand their scope):\n" + JSON.stringify(activeOutputFormatRules(settings));
 }
 
-// deep-upstream/code-content.js
+// deep-current/code-content.js
 var PROGRAM_LANGUAGES = /^(?:js|javascript|ts|typescript|jsx|tsx|css|scss|less|json|jsonc|python|py|sh|bash|shell|powershell|ps1|sql|java|c|cpp|csharp|cs|go|rust|ruby|rb|php|yaml|yml|toml|ini)$/i;
 var MACHINE_VALUE = /^(?:[\w]+[_./\\][\w./\\-]*|[a-z]+[A-Z][\w]*|https?:\/\/\S+|#[\da-f]{3,8}|\d+(?:\.\d+)?(?:px|em|rem|%|s|ms)?|true|false|null|undefined)$/;
 var CODE_LINE = /^\s*(?:(?:(?:const|let|var)\s+[\w$]+\s*=|(?:function|def|class)\s+[\w$]+\s*[(:{]|(?:if|while|for|switch|catch)\s*\(|(?:import|from)\s+[^\n]*\b(?:from|import)\b)|[\w.$]+\s*(?:\([^\n]*\)\s*[;{]?\s*$|(?:[+*/-]?=|=>))|[{}\[\]]\s*[,;]?\s*$|["'][^"']+["']\s*:|[.#][\w-]+\s*\{|[\w-]+\s*:\s*[^\n]*;)/;
@@ -941,7 +941,7 @@ function escapeCodeTranslation(text, quote) {
   return text.replace(/\\/g, "\\\\").replace(new RegExp(quote, "g"), "\\" + quote);
 }
 
-// deep-upstream/response-parser.js
+// deep-current/response-parser.js
 function segmentNumberKey(id) {
   const match = typeof id === "string" && /^seg_([0-9]+)$/.exec(id);
   return match ? match[1].replace(/^0+(?=\d)/, "") : null;
@@ -1175,7 +1175,7 @@ function collectSegmentResponse(raw, expectedSegments = []) {
   return { partial, parseError, missingIds, repairs: [...new Set(repairs)], issues: [...new Set(issues)] };
 }
 
-// deep-upstream/core.js
+// deep-current/core.js
 var PROTECTED_PATTERN = /<!--[\s\S]*?-->|<(thought|thinking|analysis|reasoning|scratchpad|start|starter)\b[^>]*>[\s\S]*?<\/\1\s*>|<style\b[^>]*>[\s\S]*?<\/style>|<script\b[^>]*>[\s\S]*?<\/script>|\{\{[\s\S]*?\}\}|https?:\/\/[^\s<]+|<\/?[\p{L}_][\p{L}\p{N}_.:-]*(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>/giu;
 var PROTECTED_TOKEN_PATTERN = /@@VERBA_DEEP_(?:NAME_)?\d{4}@@/g;
 var PAIRED_TAG_SCANNER = /<\/?([\p{L}_][\p{L}\p{N}_.:-]*)(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>/giu;
@@ -1984,6 +1984,10 @@ function normalizeBilingualMappedTranslation(translation, sourceMap = [], settin
         const bodyAt = text.indexOf(sourceBody, cursor);
         if (bodyAt < 0) break;
         const bodyEnd = bodyAt + sourceBody.length;
+        if (bodyAt === 0 || !/["“‘「『]/u.test(text[bodyAt - 1])) {
+          cursor = bodyEnd;
+          continue;
+        }
         let openAt = -1;
         for (let index = bodyEnd; index < Math.min(text.length, bodyEnd + 12); index += 1) {
           if (BILINGUAL_OPENERS.includes(text[index])) {
@@ -5426,7 +5430,7 @@ function inferLocalTargetDialogueScopes(segmented, identity = {}) {
   return scopes2;
 }
 
-// deep-upstream/second-translation-diagnostics.js
+// deep-current/second-translation-diagnostics.js
 var TEXT_LIMIT = 16e4;
 var TOTAL_LIMIT = 2e6;
 var EVENT_LIMIT = 60;
@@ -5525,7 +5529,7 @@ function createSecondTranslationAttempt(options, profileSlot, prompt) {
   };
 }
 
-// deep-upstream/timing.js
+// deep-current/timing.js
 var PRIMARY = /^output-(?:translation|retranslation)(?::(?:narration|target_dialogue|other_dialogue|tagged_content))?$/;
 var LABELS = [
   ["output-second-translation", "2\uCC28 \uBC88\uC5ED"],
@@ -5736,7 +5740,7 @@ function sanitizeOutputTiming(value) {
   };
 }
 
-// deep-upstream/output-splitting.js
+// deep-current/output-splitting.js
 function outputSplitCount(settings = {}) {
   const count = Number(settings.developerOutputSplitCount);
   return [2, 3].includes(count) ? count : 1;
@@ -5830,14 +5834,14 @@ function createSplitRequestQueue(limit = 3) {
   });
 }
 
-// deep-upstream/output-tokens.js
+// deep-current/output-tokens.js
 var DEFAULT_TRANSLATION_MAX_TOKENS = 15e3;
 function normalizedTranslationMaxTokens(value) {
   const tokens2 = Math.floor(Number(value));
   return Number.isSafeInteger(tokens2) && tokens2 > 0 ? tokens2 : DEFAULT_TRANSLATION_MAX_TOKENS;
 }
 
-// deep-upstream/diagnostics.js
+// deep-current/diagnostics.js
 var requestEvidence = /* @__PURE__ */ new WeakMap();
 var LIMIT = 1e4;
 function sanitizeDebugValue(value, limit = 6e3) {
@@ -5987,7 +5991,7 @@ function requestFailureSummary(error) {
   return { kind, httpStatus: status };
 }
 
-// deep-upstream/mad-output.js
+// deep-current/mad-output.js
 var pairs = [["[", "]"], ["(", ")"], ["\uFF08", "\uFF09"], ["\u3010", "\u3011"]];
 var quotes = [['"', '"'], ["\u201C", "\u201D"], ["\u2018", "\u2019"], ["'", "'"], ["\u300C", "\u300D"], ["\u300E", "\u300F"]];
 var token = /@@VERBA_(?:[A-Z]+_)*\d+@@/gu;
@@ -6114,7 +6118,7 @@ function enforceMadKoreanOnly(segmented, translations, settings = {}) {
   return stats;
 }
 
-// deep-upstream/bilingual-review.js
+// deep-current/bilingual-review.js
 var TOKEN = /@@VERBA_(?:[A-Z]+_)*\d+@@/gu;
 var LIMIT_TARGETS = 80;
 var LIMIT_TEXT = 32e3;
@@ -6295,7 +6299,7 @@ function validBilingualReplacement(target, value) {
   return stack.length === 0;
 }
 
-// deep-upstream/bilingual-diagnostics.js
+// deep-current/bilingual-diagnostics.js
 var KINDS = ["dialogue", "narration", "italic", "bold", "bracket", "code", "fenced"];
 var TYPES = ["dialogue_candidate", "narration", "tagged_content", "code_content"];
 var MODES = ["developerMode", "developerMadKoreanOutputEnabled", "developerHongjinFlavorEnabled", "developerMinimalPromptEnabled", "developerDeepseekKoreanEnabled", "developerCompressedPromptEnabled", "chuseokGalbwaeEnabled"];
@@ -6404,7 +6408,7 @@ function segmentTypeDiagnostic(segmented) {
   return Object.fromEntries(TYPES.map((type) => [type, (segmented.segments || []).filter((s) => s.type === type).length]));
 }
 
-// deep-upstream/post-review.js
+// deep-current/post-review.js
 var POST_REVIEW_CHECKS = Object.freeze([
   { key: "meaning", label: "\uC758\uBBF8\xB7\uB204\uB77D\xB7\uB0B4\uC6A9 \uCD94\uAC00", rule: "Check contextual meaning, idioms, omissions, invented facts/actions/conditions, quantities and units, negation, force and consent against SOURCE. Resolve word senses through the actual scene, not isolated dictionary glosses." },
   { key: "referent", label: "\uB300\uBA85\uC0AC\xB7\uC9C0\uCE6D\xB7\uC18C\uC720 \uAD00\uACC4", rule: "Check who did what to whom, pronoun referents and ownership against SOURCE." },
@@ -6648,7 +6652,7 @@ async function reviewOutputOnce({ segmented, translations, settings = {}, speake
   }
 }
 
-// deep-upstream/output-comparison.js
+// deep-current/output-comparison.js
 var STAGES = /* @__PURE__ */ new Set(["second-translation", "mad-korean-only", "mad-korean-only-final", "local-normalization", "output-post-review", "initial-parsed", "tag-normalization", "repairs", "dialogue-format", "english-review", "bilingual-review", "markup-integrity", "assembled", "received", "locked-segments", "display-normalization"]);
 var TYPES2 = /* @__PURE__ */ new Set(["narration", "dialogue_candidate", "tagged_content", "code_content"]);
 var METRICS = ["length", "latinLetters", "hangulLetters", "mixedLines", "koreanBracketPairs", "duplicateKoreanPairs"];
@@ -6877,7 +6881,7 @@ function createOutputComparison(segmented, enabled, settings = {}, binding = nul
   };
 }
 
-// deep-upstream/minimal-output.js
+// deep-current/minimal-output.js
 var POST_TRANSLATION_AI_REPAIR_ENABLED = false;
 function minimalOutputEnabled(settings = {}) {
   return !deepseekKoreanEnabled(settings) && settings.developerMode === true && settings.developerMinimalPromptEnabled === true;
@@ -6989,7 +6993,7 @@ async function translateMinimalOutput(segmented, settings, options, { requestSeg
   };
 }
 
-// deep-upstream/google-free.js
+// deep-current/google-free.js
 var GOOGLE_FREE_ENDPOINT = "https://translate.googleapis.com/translate_a/single";
 var DEFAULT_MAX_ENCODED_CHARS = 4200;
 var PROTECTED_TOKEN_PATTERN2 = /@@VERBA_DEEP_(?:NAME_)?[A-Z0-9_]*\d{4}@@|@@VERBA_DEEP_[A-Z0-9_]+@@/gu;
@@ -7151,7 +7155,7 @@ var GOOGLE_FREE_LIMITS = Object.freeze({
   concurrency: 2
 });
 
-// deep-upstream/retry-policy.js
+// deep-current/retry-policy.js
 function normalizedServerRetryLimit(value = 5) {
   if (value === null || String(value).trim() === "") return 5;
   const number2 = Number(value);
@@ -7177,7 +7181,7 @@ function googleRetryHintSeconds(error) {
   return null;
 }
 
-// deep-upstream/previous-user-context.js
+// deep-current/previous-user-context.js
 function appendPreviousUserContext(prompt, source) {
   if (typeof source !== "string" || !source.trim()) return prompt;
   return `${prompt}
@@ -7189,7 +7193,7 @@ ${JSON.stringify(source)}
 END PREVIOUS USER REFERENCE`;
 }
 
-// deep-upstream/second-translation.js
+// deep-current/second-translation.js
 function secondTranslationEnabled(settings = {}) {
   return deepseekKoreanEnabled(settings) && settings.developerSecondTranslationEnabled === true && settings.translationEngine !== "google-free";
 }
@@ -7267,7 +7271,7 @@ ${JSON.stringify(drafts)}`;
   }
 }
 
-// deep-upstream/taste-audit.js
+// deep-current/taste-audit.js
 var galbwae2 = (settings) => settings.developerMode === true && (["all", "dialogueInner"].includes(settings.chuseokGalbwaeScope) || settings.chuseokGalbwaeEnabled === true && !["off", "all", "dialogueInner"].includes(settings.chuseokGalbwaeScope));
 function tasteAuditScope(segment, speakerScopes = {}) {
   if (segment.type === "tagged_content") return "tagged_content";
@@ -7349,7 +7353,7 @@ async function runTasteQualityAudit({ enabled = false, segmented, translations, 
   }
 }
 
-// deep-upstream/engine-entry.js
+// deep-current/engine-entry.js
 var variant = "verba-deep";
 function createEngine(snapshot, transport, report = () => {
 }) {
@@ -7478,7 +7482,7 @@ function createEngine(snapshot, transport, report = () => {
   function currentCharacterReference() {
     return { character: snapshot.character || {} };
   }
-  function normalizedCharacterNameLocks() {
+  function effectiveNameLocks() {
     return snapshot.nameLocks || [];
   }
   function profileSlotForId(profileId) {
@@ -8822,7 +8826,7 @@ ${settings.allDialoguePrompt || ""}`.toLocaleLowerCase();
     }
   }
   async function translateOutputText(source, options = {}) {
-    const characterNameLocks = normalizedCharacterNameLocks();
+    const characterNameLocks = effectiveNameLocks();
     const segmentationOptions = {
       translateTaggedContent: settings.translateTaggedContent !== false,
       speakerIdentity: options.speakerIdentity || {}
@@ -9026,7 +9030,7 @@ ${settings.allDialoguePrompt || ""}`.toLocaleLowerCase();
       reference?.character?.name ?? reference?.character?.data?.name ?? context.name2 ?? ""
     ).trim().slice(0, 120);
     const userName = String(context.name1 || "").trim().slice(0, 120);
-    const exactNamePairs = normalizedCharacterNameLocks(reference?.character).filter((row) => /[\uac00-\ud7a3]/u.test(row.target) && /[A-Za-z]/u.test(row.source)).map((row) => ({
+    const exactNamePairs = effectiveNameLocks(reference?.character).filter((row) => /[\uac00-\ud7a3]/u.test(row.target) && /[A-Za-z]/u.test(row.source)).map((row) => ({
       korean: String(row.target).trim(),
       english: String(row.source).trim()
     })).filter((row) => row.korean && row.english).slice(0, 30);

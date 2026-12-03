@@ -1,6 +1,6 @@
 {
   "name": "verba-server-repository",
-  "version": "0.1.82-cli.3",
+  "version": "0.1.83-cli.2",
   "private": true,
   "main": "server-plugin/index.cjs",
   "engines": {

@@ -5,7 +5,7 @@ import { exportDebugText } from './debug-export.js';
 import { secondTranslationEnabled, requestSecondTranslation, firstTranslationDraftSnapshot, readFirstTranslationDraft, firstTranslationDraftText } from './second-translation.js?v=0.6.145';
 import { sourceMapSummary, createSourceViewDiagnostics } from './source-map-diagnostics.js';
 import { createCharacterTranslationReference } from './character-translation-reference.js';
-import { createDisplayStateTrace } from './display-state-trace.js';
+import { createDisplayStateTrace } from './display-state-trace.js?v=0.6.151';
 import { enforceMadKoreanOnly } from './mad-output.js';
 import { bilingualSettingsDiagnostic, outputBinding } from './bilingual-diagnostics.js';
 import { POST_REVIEW_CHECKS, normalizePostReview, postReviewSettingsMarkup, reviewOutputOnce } from './post-review.js';
@@ -16,12 +16,13 @@ import { escapeCodeTranslation } from './code-content.js';
 import { deepseekKoreanEnabled, deepseekKoreanPrompt } from './deepseek-korean.js';
 import { buildBilingualVerdictPrompt, bilingualPromptsNeedingVerdict, resolveBilingualIntent } from './bilingual-intent.js';
 import { reconcileCompletedResult, compatibleCompletedSource, hasVerifiedSceneReport } from './server-result-compat.js?v=2';
-import { createServerClient } from './server-client.js?v=0.6.148-cli.2';
-import { createAutomaticOutputLifecycle } from './automatic-output.js?v=0.6.61';
+import { createServerClient } from './server-client.js?v=0.6.152-cli.1';
+import { createAutomaticOutputLifecycle } from './automatic-output.js?v=0.6.151';
 import { createSourceChangeTracer } from './source-change-tracer.js?v=0.6.66';
-import { createBrowserExecutionDiagnostics } from './browser-execution-diagnostics.js?v=0.6.66';
+import { createBrowserExecutionDiagnostics } from './browser-execution-diagnostics.js?v=0.6.151';
 import { reviewEnglishLeftovers } from './english-review.js';
-import { nameLockEntryMarkup, bindNameLockEntry } from './name-lock-entry.js';
+import { nameLockEntryMarkup, bindNameLockEntry } from './name-lock-entry.js?v=global-names-1';
+import { mergeNameLocks, upsertGlobalNameLock } from './global-name-locks.js';
 import { createNoticeUI, createNoticePreview } from './notice-ui.js';
 import { normalizedServerRetryLimit, serverRetryBackoffMs, googleRetryHintSeconds } from './retry-policy.js';
 import { previousUserSource, appendPreviousUserContext } from './previous-user-context.js';
@@ -82,9 +83,9 @@ import {
 } from './core.js';
 
 const EXTENSION_KEY = 'verba';
-const EXTENSION_VERSION = '0.6.148-cli.3';
+const EXTENSION_VERSION = '0.6.152-cli.1';
 // Browser and server must use the same isolated translation prompt pipeline.
-const SERVER_ENGINE_VERSION = '0.6.148-cli.2';
+const SERVER_ENGINE_VERSION = '0.6.152-cli.1';
 const DEVELOPER_ACCESS_CODE = '130918';
 const DEVELOPER_ACCESS_FINGERPRINT = `verba-dev-${hashText(DEVELOPER_ACCESS_CODE)}`;
 const noticeUI = createNoticeUI({ prefix: EXTENSION_KEY, title: '베르바' });
@@ -460,6 +461,7 @@ const DEFAULT_SETTINGS = {
     showSelectionSource: true,
     showSelectionLock: true,
     showSelectionBundle: true,
+    globalNameLocks: [],
     globalPrompt: '',
     globalPromptEnabled: true,
     allDialoguePrompt: '',
@@ -504,6 +506,7 @@ extension_settings[EXTENSION_KEY] = Object.assign(
     extension_settings[EXTENSION_KEY] || {},
 );
 const settings = extension_settings[EXTENSION_KEY];
+settings.globalNameLocks = mergeNameLocks(settings.globalNameLocks);
 settings.autoOutput = settings.autoOutput !== false;
 settings.aiPostReview = normalizePostReview(settings.aiPostReview);
 // Retired local register-shift monitor: discard its obsolete saved flag.
@@ -946,7 +949,7 @@ const verbaServer = createServerClient({
     isActive: () => isTranslationExtensionActive(EXTENSION_KEY),
     getSnapshot: () => ({
         settings: { ...settings, profileStats: undefined },
-        nameLocks: normalizedCharacterNameLocks(),
+        nameLocks: effectiveNameLocks(),
         translationReference: characterTranslationReference.read(),
         character: { name: currentCharacterReference()?.character?.name || liveContext().name2 || '', gender: detectCharacterGender(currentCharacterReference()?.character) },
         context: { name1: liveContext().name1, name2: liveContext().name2 },
@@ -1149,9 +1152,10 @@ function finishProtectedRecovery(diagnostic, status, started, attempts, remainin
 function recentDiagnosticEvents(snapshot, maxEvents = 20) {
     return {
         ...snapshot,
+        exportTruncation:{events:Math.max(0,(snapshot?.events?.length||0)-maxEvents),jobs:Math.max(0,(snapshot?.jobs?.length||0)-32),latestJobs:Math.max(0,(snapshot?.latestJobs?.length||0)-32)},
         events: Array.isArray(snapshot?.events) ? snapshot.events.slice(-maxEvents) : [],
-        ...(Array.isArray(snapshot?.jobs) ? { jobs: snapshot.jobs.slice(-6) } : {}),
-        ...(Array.isArray(snapshot?.latestJobs) ? { latestJobs: snapshot.latestJobs.slice(-6) } : {}),
+        ...(Array.isArray(snapshot?.jobs) ? { jobs: snapshot.jobs.slice(-32) } : {}),
+        ...(Array.isArray(snapshot?.latestJobs) ? { latestJobs: snapshot.latestJobs.slice(-32) } : {}),
     };
 }
 
@@ -1207,8 +1211,8 @@ function createDebugDiagnostic(stage = 'unknown', error = null, displayMessage =
             sourceViewRequested: Boolean(sourceViewRequested(latest.message, currentRecord(latest.message, latest.id))),
             mounted: Boolean(document.querySelector(`.mes[mesid="${latest.id}"] .mes_text`)),
         } : null,
-        automaticOutput: recentDiagnosticEvents(automaticOutputLifecycle.diagnostics(), 22),
-        browserExecution: recentDiagnosticEvents(executionTrace.diagnostics(), 24),
+        automaticOutput: recentDiagnosticEvents(automaticOutputLifecycle.diagnostics(), 256),
+        browserExecution: recentDiagnosticEvents(executionTrace.diagnostics(), 256),
         serverTranslation: verbaServer.diagnostics(latest ? {source, translation:currentRecord(latest.message,latest.id)?.translation, relayJobKey:latest.message.extra?.silly_relay_translation?.id, messageId:latest.id, swipeId:currentSwipeId(latest.message)} : null),
         ...(settings.debugMode === true ? {currentBilingualSettings:bilingualSettingsDiagnostic(settings)} : {}),
         outputComparison: settings.debugMode && latest
@@ -1241,7 +1245,7 @@ function createDebugDiagnostic(stage = 'unknown', error = null, displayMessage =
 
 function debugDiagnosticText(diagnostic) {
     if (!diagnostic) return '';
-    return `베르바 오류 진단\n${JSON.stringify(diagnostic, null, 2)}`;
+    return `베르바 번역 진단 (성공·지연·실패)\n${JSON.stringify(diagnostic, null, 2)}`;
 }
 
 async function copyDebugDiagnostic(diagnostic = lastDebugDiagnostic, { fileOnly = false } = {}) {
@@ -2758,6 +2762,21 @@ function normalizedCharacterNameLocks(character = currentCharacterReference()?.c
         result.push({ source, target });
     }
     return result;
+}
+
+function effectiveNameLocks(character = currentCharacterReference()?.character) {
+    return mergeNameLocks(settings.globalNameLocks, normalizedCharacterNameLocks(character));
+}
+
+async function saveGlobalNameLock(source, target) {
+    settings.globalNameLocks = upsertGlobalNameLock(settings.globalNameLocks, source, target);
+    saveSettings();
+}
+
+async function deleteGlobalNameLock(source) {
+    settings.globalNameLocks = mergeNameLocks(settings.globalNameLocks)
+        .filter(row => row.source.toLocaleLowerCase() !== String(source).trim().toLocaleLowerCase());
+    saveSettings();
 }
 
 async function writeCharacterNameLocks(reference, rows) {
@@ -5220,7 +5239,7 @@ async function translateOutputText(source, options = {}) {
     /* SERVER_DISPATCH_BEGIN */
     if (!options.browserLocal && (settings.serverTranslation === true || verbaServer.hasPendingGeneration())) { return verbaServer.output(source, options, (currentSource = source) => translateOutputText(currentSource, { ...options, browserLocal: true })); }
     /* SERVER_DISPATCH_END */
-    const characterNameLocks = normalizedCharacterNameLocks();
+    const characterNameLocks = effectiveNameLocks();
     const segmentationOptions = {
         translateTaggedContent: settings.translateTaggedContent !== false,
         speakerIdentity: options.speakerIdentity || {},
@@ -5448,7 +5467,7 @@ function inputIdentitySpellingContext() {
 
     // Existing Verba name locks are E→K. For input K→E, reuse only
     // unambiguous Hangul→Latin pairs in reverse.
-    const exactNamePairs = normalizedCharacterNameLocks(reference?.character)
+    const exactNamePairs = effectiveNameLocks(reference?.character)
         .filter(row => /[\uac00-\ud7a3]/u.test(row.target) && /[A-Za-z]/u.test(row.source))
         .map(row => ({
             korean: String(row.target).trim(),
@@ -5524,7 +5543,7 @@ function outputSpeakerIdentity(message) {
         characterName: String(message?.name || context.name2 || '').trim(),
         characterGender: detectCharacterGender(character),
         userName: String(context.name1 || '').trim(),
-    }, normalizedCharacterNameLocks(character)), translationReference: characterTranslationReference.read() };
+    }, effectiveNameLocks(character)), translationReference: characterTranslationReference.read() };
 }
 
 function currentTranslationRecoveryScope() {
@@ -7446,7 +7465,7 @@ function orderedSourceNameCandidates(source) {
     const text = String(source || '');
     const candidates = [];
     const seenRanges = new Set();
-    for (const lock of normalizedCharacterNameLocks()) {
+    for (const lock of effectiveNameLocks()) {
         const pattern = new RegExp(escapeRegularExpression(lock.source), 'giu');
         for (const match of text.matchAll(pattern)) {
             const key = `${match.index}:${match[0].length}`;
@@ -9688,7 +9707,7 @@ async function lockSelectionName(snapshot) {
 
         clearProgress(toast);
         toast = null;
-        const previousTarget = normalizedCharacterNameLocks()
+        const previousTarget = effectiveNameLocks()
             .find(row => row.source.toLocaleLowerCase() === sourceName.toLocaleLowerCase())?.target || '';
         const canUseAiHistory = settings.codexCliEnabled === true || (settings.translationEngine !== 'google-free' && Boolean(settings.profileId));
         const choice = await requestNameLockTarget(sourceName, currentName, { canUseAiHistory });
@@ -10725,9 +10744,10 @@ function renderNameLockManager() {
     const content = document.querySelector('#verba-name-lock-manager-content');
     if (!content) return;
 
-    const groups = allCharacterNameLockGroups();
+    const groups = [{ isGlobal: true, characterName: '전역 이름', rows: mergeNameLocks(settings.globalNameLocks) }, ...allCharacterNameLockGroups()];
     const entryReference = currentCharacterReference();
     content.innerHTML = `
+        ${nameLockEntryMarkup('verba', null, escapeHtml, { scope: 'global' })}
         ${nameLockEntryMarkup('verba', entryReference, escapeHtml)}
         <div class="verba-help">모든 캐릭터 카드에 저장된 베르바 이름을 불러옵니다. 일반 단어나 문장은 표시하지 않아요.</div>
         <div class="verba-name-lock-list">
@@ -10735,8 +10755,9 @@ function renderNameLockManager() {
                 <section class="verba-name-lock-group" data-group-index="${groupIndex}">
                     <header class="verba-name-lock-group-header">
                         <b>${escapeHtml(group.characterName)}</b>
-                        <small>카드 ${group.reference.characterId + 1} · ${group.rows.length}개</small>
+                        <small>카드 ${group.isGlobal ? '전체' : group.reference.characterId + 1} · ${group.rows.length}개</small>
                     </header>
+                    ${!group.rows.length ? '<div class="verba-help">등록된 전역 이름이 없어요.</div>' : ''}
                     ${group.rows.map((row, rowIndex) => `
                         <div class="verba-name-lock-row" data-row-index="${rowIndex}">
                             <div class="verba-name-lock-pair">
@@ -10751,7 +10772,12 @@ function renderNameLockManager() {
                         </div>`).join('')}
                 </section>`).join('') : '<div class="verba-name-lock-empty">아직 어떤 캐릭터에도 고정한 이름이 없어요.</div>'}
         </div>
-        <div class="verba-help">새 이름은 위에서 직접 입력하거나 번역문에서 선택한 뒤 ‘이름으로 고정’으로 등록할 수 있어요. 현재 열린 캐릭터의 표기를 수정하면 현재 채팅의 기존 저장 번역도 함께 변경되며, 다른 캐릭터의 저장값은 카드에서만 수정됩니다.</div>`;
+        <div class="verba-help">전역 이름의 등록·수정·삭제는 다음 번역부터 적용합니다. 새 이름은 위에서 직접 입력하거나 번역문에서 선택한 뒤 ‘이름으로 고정’으로 등록할 수 있어요. 현재 열린 캐릭터의 표기를 수정하면 현재 채팅의 기존 저장 번역도 함께 변경되며, 다른 캐릭터의 저장값은 카드에서만 수정됩니다.</div>`;
+
+    bindNameLockEntry({
+        content, prefix: 'verba', scope: 'global', save: saveGlobalNameLock,
+        refresh: renderNameLockManager, notify, reportError,
+    });
 
     bindNameLockEntry({
         content, prefix: 'verba', reference: entryReference,
@@ -10774,9 +10800,10 @@ function renderNameLockManager() {
                 saveButton.disabled = true;
                 deleteButton.disabled = true;
                 try {
-                    await saveCharacterNameLock(row.source, targetName, group.reference);
+                    if (group.isGlobal) await saveGlobalNameLock(row.source, targetName);
+                    else await saveCharacterNameLock(row.source, targetName, group.reference);
                     const activeReference = currentCharacterReference();
-                    const isCurrentCharacter = activeReference?.character === group.reference.character;
+                    const isCurrentCharacter = !group.isGlobal && activeReference?.character === group.reference.character;
                     const historyResult = isCurrentCharacter && targetName !== row.target
                         ? replaceNameAcrossChatTranslations(row.source, [row.target], targetName)
                         : { changedRecords: 0 };
@@ -10803,7 +10830,8 @@ function renderNameLockManager() {
                 saveButton.disabled = true;
                 deleteButton.disabled = true;
                 try {
-                    await deleteCharacterNameLock(row.source, group.reference);
+                    if (group.isGlobal) await deleteGlobalNameLock(row.source);
+                    else await deleteCharacterNameLock(row.source, group.reference);
                     renderNameLockManager();
                     notify(`${group.characterName} · ${row.source}의 이름 고정을 삭제했어요.`, 'success');
                 } catch (error) {
@@ -11665,7 +11693,7 @@ function injectSettingsPanel() {
                 </details>
 
                 <details id="verba-name-lock-manager" class="verba-name-lock-manager">
-                    <summary>이름 고정 관리 <small>캐릭터별 저장</small></summary>
+                    <summary>이름 고정 관리 <small>전역 · 캐릭터별 저장</small></summary>
                     <div id="verba-name-lock-manager-content" class="verba-name-lock-manager-content"></div>
                 </details>
 
@@ -12173,7 +12201,7 @@ function injectSettingsPanel() {
                             <input type="checkbox" id="verba-debug-mode" ${settings.debugMode ? 'checked' : ''}>
                             <span>디버그 모드</span>
                         </label>
-                        <div class="verba-help">오류가 없어도 로그 복사로 현재 번역 대기·재시도 상태와 백그라운드 전환 기록을 확인할 수 있어요. 마지막 오류·응답 형식·보호 표식 복구 1건도 함께 기록합니다. 복구에 성공해도 원인과 결과를 복사할 수 있어요. 2차 번역을 사용하면 원문·1차 초안·2차 요청/응답·2차 결과도 로그에 포함돼요. 브라우저 기록은 끄거나 새로고침하면 지워지며, 서버 작업 기록은 로그 저장 시 다시 읽어올 수 있어요. 공유 전에 확인해 주세요. 서버 터미널 로그는 제외합니다.</div>
+                        <div class="verba-help">오류가 없어도 로그 복사로 현재 번역 대기·재시도 상태와 백그라운드 전환 기록을 확인할 수 있어요. 마지막 오류·응답 형식·보호 표식 복구 1건도 함께 기록합니다. 복구에 성공해도 원인과 결과를 복사할 수 있어요. 2차 번역을 사용하면 원문·1차 초안·2차 요청/응답·2차 결과도 로그에 포함돼요. 브라우저 기록은 끄거나 새로고침하면 지워지며, 서버 작업 기록은 로그 저장 시 다시 읽어올 수 있어요. 공유 전에 확인해 주세요. 서버 플러그인도 업데이트하면 서버 접수·답변 수신·번역 시작/완료 시각, API 요청별 시간·프로필·오류 분류, 릴레이 상태와 재연결 기록을 함께 볼 수 있어요. 문제를 재현하기 전에 디버그를 켜고, 성공하더라도 바로 로그를 저장해 주세요. 서버 상세 기록은 작업당 최대 256개, 브라우저 서버 연결 기록은 최대 500개이며 오래된 기록이 빠진 개수도 표시합니다. 서버 재시작 시 서버 메모리 기록은 사라집니다. 운영체제·프록시 로그는 별도예요.</div>
                         <label class="verba-check-row">
                             <input type="checkbox" id="verba-debug-full-source" ${sourceChangeTracer.diagnostics().fullTextEnabled ? 'checked' : ''} ${settings.debugMode ? '' : 'disabled'}>
                             <span>원문 변경 전·후 전체 기록 (선택)</span>
