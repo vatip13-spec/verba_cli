@@ -1,4 +1,4 @@
-import { createPendingInputOriginal, saveInputOriginal, syncInputOriginalDisplay } from './input-original.js?v=3';
+import { createPendingInputOriginal, saveInputOriginal, syncInputOriginalDisplay, hasInputOriginalDisplay } from './input-original.js?v=6';
 import { normalizedTranslationMaxTokens } from './output-tokens.js';
 import { createSecondTranslationAttempt } from './second-translation-diagnostics.js';
 import { exportDebugText } from './debug-export.js';
@@ -83,7 +83,7 @@ import {
 } from './core.js';
 
 const EXTENSION_KEY = 'verba';
-const EXTENSION_VERSION = '0.6.152-cli.1';
+const EXTENSION_VERSION = '0.6.155-cli.1';
 // Browser and server must use the same isolated translation prompt pipeline.
 const SERVER_ENGINE_VERSION = '0.6.152-cli.1';
 const DEVELOPER_ACCESS_CODE = '130918';
@@ -5824,7 +5824,7 @@ function renderVerbaDisplayFallback(messageId, message, mounted = null) {
             displayText,
             String(message?.name || ''),
             false,
-            false,
+            Boolean(message?.is_user),
             id,
             {},
             false,
@@ -8269,8 +8269,8 @@ async function translateInputAndSend(textarea, sendButton, source) {
             return;
         }
         setTextareaValue(textarea, translated);
-        pendingInputOriginal.reset();
         if (settings.showInputOriginal) pendingInputOriginal.stage(inputChat, source, translated);
+        else pendingInputOriginal.reset();
         bypassSendClick = true;
         sendButton.click();
     } catch (error) {
@@ -8321,8 +8321,8 @@ async function translateInputBeforeGeneration(type, _options, dryRun) {
             return;
         }
         setTextareaValue(textarea, translated);
-        pendingInputOriginal.reset();
         if (settings.showInputOriginal) pendingInputOriginal.stage(inputChat, source, translated);
+        else pendingInputOriginal.reset();
     } catch (error) {
         if (!isAbort(error)) {
             console.error('[베르바] 생성 전 인풋 번역 실패', error);
@@ -8336,12 +8336,19 @@ async function translateInputBeforeGeneration(type, _options, dryRun) {
     }
 }
 
+function attachPendingInputOriginal(context, id) {
+    if (!pendingInputOriginal.attach(context.chat, id)) return false;
+    // Some senders mount the message before emitting MESSAGE_SENT.
+    updateMessageBlock(id, context.chat[id]);
+    scheduleChatSave(context.chat);
+    return true;
+}
+
 async function translateSentInputMessage(payload) {
     if (!isTranslationExtensionActive(EXTENSION_KEY)) return;
     const id = normalizedMessageId(payload);
     const context = liveContext();
-    if (pendingInputOriginal.attach(context.chat, id)) {
-        scheduleChatSave(context.chat);
+    if (attachPendingInputOriginal(context, id)) {
         return; // Already translated before sending; preserve the first source.
     }
     if (!settings.autoInput) return;
@@ -8356,7 +8363,7 @@ async function translateSentInputMessage(payload) {
     const work = (async () => {
         try {
             const translated = await translateInputText(source, { signal: controller.signal });
-            if (!isTranslationExtensionActive(EXTENSION_KEY)) return;
+            if (controller.signal.aborted || !isTranslationExtensionActive(EXTENSION_KEY)) return;
             if (liveContext().chat !== context.chat || context.chat?.[id] !== message || message.mes !== source) return;
             message.mes = translated;
             if (settings.showInputOriginal) saveInputOriginal(message, source, translated);
@@ -8388,7 +8395,12 @@ async function translateSentInputMessage(payload) {
 
 function setupAutoInput() {
     document.addEventListener('input', event => {
-        if (event.isTrusted && event.target?.matches?.('#send_textarea')) pendingInputOriginal.reset();
+        if (!event.target?.matches?.('#send_textarea')) return;
+        pendingInputOriginal.input(liveContext().chat, String(event.target.value ?? ''), {
+            isTrusted: event.isTrusted,
+            isInternal: event.target.dataset?.verbaInternalUpdate === 'true'
+                || event.target.dataset?.verbaDeepInternalUpdate === 'true',
+        });
     }, true);
     document.addEventListener('click', event => {
         const sendButton = event.target?.closest?.('#send_but');
@@ -10318,8 +10330,11 @@ function syncInputOriginalChat() {
     const context = liveContext();
     let changed = false;
     for (const [id, message] of (context.chat || []).entries()) {
-        if (!syncInputOriginalDisplay(message, Boolean(settings.showInputOriginal))) continue;
-        changed = true;
+        const displayChanged = syncInputOriginalDisplay(message, Boolean(settings.showInputOriginal));
+        if (displayChanged) changed = true;
+        // Chat loading can redraw mes while the saved display field is intact.
+        // Re-render owned originals even when no stored data needs changing.
+        if (!displayChanged && !hasInputOriginalDisplay(message)) continue;
         const element = document.querySelector(`.mes[mesid="${id}"]`);
         if (element && !element.querySelector('.edit_textarea')) updateMessageBlock(id, message);
     }
@@ -14035,6 +14050,16 @@ function restoreTranslationAfterMessageUpdate(payload) {
         const context = liveContext();
         const message = context.chat?.[id];
         if (!message) return;
+        if (message.is_user) {
+            const changed = syncInputOriginalDisplay(message, Boolean(settings.showInputOriginal));
+            const element = document.querySelector(`.mes[mesid="${id}"]`);
+            if ((changed || hasInputOriginalDisplay(message))
+                && element && !element.querySelector('.edit_textarea')) {
+                updateMessageBlock(id, message);
+            }
+            if (changed) scheduleChatSave(context.chat);
+            return;
+        }
 
         const source = messageSource(message);
         const sourceHash = hashText(source);
@@ -14166,11 +14191,27 @@ function setupEvents() {
         source.on(types.CHARACTER_MESSAGE_RENDERED, payload => handleCompletedAssistantMessage(payload));
     }
     if (types.GENERATION_STOPPED) source.on(types.GENERATION_STOPPED, () => {
+        // The native sender may already have inserted the user's message but
+        // still be awaiting saveChat before it emits MESSAGE_SENT.
+        if (isTranslationExtensionActive(EXTENSION_KEY)) {
+            const current = liveContext();
+            attachPendingInputOriginal(current, (current.chat?.length ?? 0) - 1);
+        }
         pendingInputOriginal.reset();
         automaticOutputLifecycle.stop();
     });
     if (types.MESSAGE_SWIPED) source.on(types.MESSAGE_SWIPED, handleSwipe);
-    if (types.GENERATION_ENDED) source.on(types.GENERATION_ENDED, handleGenerationEnded);
+    if (types.GENERATION_ENDED) source.on(types.GENERATION_ENDED, () => {
+        if (isTranslationExtensionActive(EXTENSION_KEY)) {
+            const current = liveContext();
+            const id = pendingInputOriginal.finish(current.chat);
+            if (id >= 0) {
+                updateMessageBlock(id, current.chat[id]);
+                scheduleChatSave(current.chat);
+            }
+        }
+        handleGenerationEnded();
+    });
     if (types.CHAT_CHANGED) {
         source.on(types.CHAT_CHANGED, () => {
             pendingInputOriginal.reset();
@@ -14321,4 +14362,3 @@ if (document.readyState === 'loading') {
 } else {
     setTimeout(initialize, 0);
 }
-
